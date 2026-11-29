@@ -19,6 +19,8 @@ class RunConfig:
     output_root: str
     threads: int
     initial_state: str
+    petz_smoothing_delta: float
+    minimization_threshold: float
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -26,16 +28,19 @@ def build_parser() -> argparse.ArgumentParser:
         description="Run dissipation-topology simulations."
     )
 
-    # Single-run arguments
+    # Model arguments
     parser.add_argument("--min-l", type=int, default=3)
     parser.add_argument("--max-l", type=int, default=4)
     parser.add_argument("--L", help='System size', type=int, default=6)
     parser.add_argument("--dissipation", help='Dissipation strength', type=float, default=0.05)
     parser.add_argument("--J", help='Hopping', type=float, default=-1.0)
     parser.add_argument("--h", help='Onsite potential', type=float, default=-0.3)
+    parser.add_argument("--initial-state", choices=["triv_mixed", "Neel_mixed"], default="Neel_mixed", help="Choice of initial state.")
+    parser.add_argument("--epsilon", help='Mixedness of the initial state. eps=0.5 is max mixed', type=float,
+                        default=0.2)
+
+    # Time evolution arguments
     parser.add_argument("--steps", help='Number of time steps', type=int, default=2)
-    parser.add_argument("--epsilon", help='Mixedness of the initial state. eps=0.5 is max mixed', type=float, default=0.2)
-    parser.add_argument("--shift", type=int, default=0)
     parser.add_argument("--evolve-time", help='One time step length', type=float, default=1.0)
     parser.add_argument("--step-size", help='Time integrator step size', type=float, default=0.01)
     parser.add_argument("--fixed-step", action="store_true",
@@ -44,7 +49,13 @@ def build_parser() -> argparse.ArgumentParser:
                         help="Measure observables only every N-th Runge-Kutta step (last step of each cycle is always measured).")
     parser.add_argument("--output-root", default="results")
     parser.add_argument("--threads", type=int, default=4)
-    parser.add_argument("--initial-state", choices=["triv_mixed", "Bell_mixed", "imperfect_Bell_mixed", "W_mixed", "cluster_locally_mixed"], default="triv_mixed", help="Choice of initial state.")
+
+    # LITE arguments
+    parser.add_argument("--minimization-threshold", type=float, default=1e-3,
+                        help="Minimise information when it exceeds this fraction of total information at the top level.")
+    parser.add_argument("--shift", type=int, default=0)
+    parser.add_argument("--petz-smoothing-delta", type=float, default=1e-06,
+                        help="Smoothing width in nats for sqrt Petz map blending. 0 = sharp switch.")
 
     # Sweep arguments for MPI job farming
     parser.add_argument("--dissipation-list", type=float, nargs="*")
@@ -90,6 +101,8 @@ def build_run_configs(args):
                 output_root=args.output_root,
                 threads=args.threads,
                 initial_state=args.initial_state,
+                petz_smoothing_delta=args.petz_smoothing_delta,
+                minimization_threshold=args.minimization_threshold,
 
             )
         )

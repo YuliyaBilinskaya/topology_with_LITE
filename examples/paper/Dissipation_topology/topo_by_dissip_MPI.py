@@ -34,90 +34,22 @@ def run_simulation(cfg, rank=0):
     )
 
     def build_initial_state(cfg):
-        if cfg.initial_state == "Bell_mixed":
-            bell = 0.5 * np.array([
-                [1, 0, 0, 1],
-                [0, 0, 0, 0],
-                [0, 0, 0, 0],
-                [1, 0, 0, 1],
-            ])
-            I4 = np.eye(4)
-            mixed_block = (1 - cfg.epsilon) * bell + cfg.epsilon * I4 / 4
-
-        elif cfg.initial_state == "imperfect_Bell_mixed":
-            imperfect_bell = np.array([
-                [1 / 5, 0, 0, np.sqrt(4) / 5],
-                [0, 0, 0, 0],
-                [0, 0, 0, 0],
-                [np.sqrt(4) / 5, 0, 0, 4 / 5],
-            ])
-            I4 = np.eye(4)
-            mixed_block = (1 - cfg.epsilon) * imperfect_bell + cfg.epsilon * I4 / 4
-
-        elif cfg.initial_state == "triv_mixed":
+        if cfg.initial_state == "triv_mixed":
             prob_up = 1.0 - cfg.epsilon
-            rho_site = np.array(
-                [[prob_up, 0.0], [0.0, 1.0 - prob_up]],
-                dtype=np.complex128,
-            )
+            rho_site = np.array([[prob_up, 0.0], [0.0, 1.0 - prob_up]], dtype=np.complex128)
             mixed_block = np.kron(rho_site, rho_site)
+            bulk = [mixed_block for _ in range(cfg.L // 2)]
 
-        elif cfg.initial_state == "W_mixed":
-            if cfg.L % 3 != 0:
-                raise ValueError("W_mixed requires L divisible by 3")
-
-            w_vec = np.zeros(8, dtype=np.complex128)
-            w_vec[1] = 1 / np.sqrt(3)
-            w_vec[2] = 1 / np.sqrt(3)
-            w_vec[4] = 1 / np.sqrt(3)
-
-            w_state = np.outer(w_vec, np.conj(w_vec))
-            I8 = np.eye(8, dtype=np.complex128)
-            mixed_block = (1 - cfg.epsilon) * w_state + cfg.epsilon * I8 / 8
-
-        elif cfg.initial_state == "cluster_locally_mixed":
-            if cfg.L % 4 != 0:
-                raise ValueError("cluster_locally_mixed requires L divisible by 4")
-
-            psi = np.ones(16, dtype=np.complex128) / 4
-            for x in range(16):
-                b0 = (x >> 3) & 1
-                b1 = (x >> 2) & 1
-                b2 = (x >> 1) & 1
-                b3 = x & 1
-                psi[x] *= (-1) ** (b0 * b1 + b1 * b2 + b2 * b3)
-
-            rho = np.outer(psi, np.conj(psi))
-
-            Z = np.array([[1, 0], [0, -1]], dtype=np.complex128)
-            I2 = np.eye(2, dtype=np.complex128)
-
-            def embed_single(op, q, n=4):
-                mats = [I2] * n
-                mats[q] = op
-                out = mats[0]
-                for m in mats[1:]:
-                    out = np.kron(out, m)
-                return out
-
-            def local_dephase(rho, p, q):
-                Zq = embed_single(Z, q)
-                return (1 - p) * rho + p * (Zq @ rho @ Zq)
-
-            for q in range(4):
-                rho = local_dephase(rho, cfg.epsilon, q)
-
-            mixed_block = rho
+        elif cfg.initial_state == "Neel_mixed":
+            rho_up = np.array([[1.0 - cfg.epsilon, 0.0], [0.0, cfg.epsilon]], dtype=np.complex128)
+            rho_down = np.array([[cfg.epsilon, 0.0], [0.0, 1.0 - cfg.epsilon]], dtype=np.complex128)
+            mixed_block_A = np.kron(rho_up, rho_down)
+            mixed_block_B = np.kron(rho_down, rho_up)
+            bulk = [mixed_block_A if i % 2 == 0 else mixed_block_B for i in range(cfg.L // 2)]
 
         else:
             raise ValueError(f"Unknown initial_state: {cfg.initial_state}")
 
-        if cfg.initial_state == "W_mixed":
-            bulk = [mixed_block for _ in range(cfg.L // 3)]
-        elif cfg.initial_state == "cluster_locally_mixed":
-            bulk = [mixed_block for _ in range(cfg.L // 4)]
-        else:
-            bulk = [mixed_block for _ in range(cfg.L // 2)]
 
         return li.State.build_finite(bulk, 1)
 
@@ -127,9 +59,10 @@ def run_simulation(cfg, rank=0):
         script_dir,
         cfg.output_root,
         (
-            f"xx_diss={cfg.dissipation}_J={cfg.J}_L={cfg.L}"
+            f"xx_diss={cfg.dissipation}_J={cfg.J}_h={cfg.h}_L={cfg.L}"
             f"_lmin={cfg.min_l}_lmax={cfg.max_l}"
             f"_init={cfg.initial_state}"
+            f"_dt={cfg.step_size}"
         ),
     )
 
@@ -171,6 +104,10 @@ def run_simulation(cfg, rank=0):
         runge_kutta_config=li.config.RungeKuttaConfig(
             step_size=cfg.step_size,
             adaptive_step=not args.fixed_step,
+            petz_smoothing_delta=cfg.petz_smoothing_delta,
+        ),
+        minimization_config=li.config.MinimizationConfig(
+            minimization_threshold=cfg.minimization_threshold,
         ),
     )
 
@@ -180,6 +117,8 @@ def run_simulation(cfg, rank=0):
         config=config,
         data=data,
     )
+
+    system.measure()
 
     for i in range(cfg.steps):
         system.evolve(max_evolution_time=cfg.evolve_time, final_time=True)

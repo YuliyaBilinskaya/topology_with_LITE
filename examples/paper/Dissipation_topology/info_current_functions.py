@@ -82,7 +82,7 @@ def calc_info_lattice(corr_mat):
     return {ell - 1: raw[ell] for ell in raw}  # re-key to 0..L-1
 
 
-def calc_all_info_currents(corr_mat, L, J, gamma, h):
+def calc_all_info_currents(corr_mat, L, J, gamma, h, scales=None):
     """
     Information currents at all nodes of the information lattice.
 
@@ -93,6 +93,10 @@ def calc_all_info_currents(corr_mat, L, J, gamma, h):
     corr_mat : (2L, 2L) ndarray
         Full BdG correlation matrix (convention: [:L, L:] = A†, [L:, L:] = C).
     L : int; J, gamma, h : float
+    scales : set of int, optional
+        Raw scales to compute nodes for. When given, only these scales (and
+        tilde currents for scales whose ell-1 neighbour is also present) are
+        computed. Default None computes everything.
 
     Returns
     -------
@@ -107,10 +111,12 @@ def calc_all_info_currents(corr_mat, L, J, gamma, h):
     dC_E, dA_E = _bath_rhs(C, A_dag, gamma)
     dCBdG_E = _build_dCBdG(dC_E, dA_E)
 
+    ell_iter = range(0, L) if scales is None else sorted(scales)
+
     I_L, I_R, I_E = {}, {}, {}
-    for ell in range(0, L):          # 0-indexed scale
-        size = ell + 1               # actual subsystem size
-        for n in range(L - ell):     # L - ell valid positions
+    for ell in ell_iter:
+        size = ell + 1
+        for n in range(L - ell):
             C_A = partial_trace_corr_mat(corr_mat, n, size)
             Lam = _log_ratio_matrix(C_A)
             F_E = partial_trace_corr_mat(dCBdG_E, n, size)
@@ -119,9 +125,14 @@ def calc_all_info_currents(corr_mat, L, J, gamma, h):
             I_R[(ell, n)] = np.real(np.trace(F_R @ Lam))
             I_E[(ell, n)] = np.real(np.trace(F_E @ Lam))
 
-    # Tilde currents
+    # Tilde currents — only for scales where ell and ell-1 were both computed
+    tilde_iter = (
+        range(0, L) if scales is None
+        else sorted(s for s in scales if s == 0 or (s - 1) in scales)
+    )
+
     I_tilde_L, I_tilde_R, I_tilde_E = {}, {}, {}
-    for ell in range(0, L):
+    for ell in tilde_iter:
         for n in range(L - ell):
             I_tilde_L[(ell, n)] = I_L[(ell, n)] - I_L.get((ell-1, n), 0.0)
             I_tilde_R[(ell, n)] = I_R[(ell, n)] - I_R.get((ell-1, n+1), 0.0)
@@ -131,7 +142,7 @@ def calc_all_info_currents(corr_mat, L, J, gamma, h):
                                     - I_E.get((ell-2, n+1), 0.0))
 
     J_vert = np.zeros(L)
-    for ell in range(0, L):
+    for ell in tilde_iter:
         J_vert[ell] = sum(
             I_tilde_L[(ell, n)] + I_tilde_R[(ell, n)]
             for n in range(L - ell)
@@ -488,8 +499,16 @@ def plot_interlevel_current(opdm_t_corr, times_corr, L, J, gamma, h,
     corr_slice  = opdm_t_corr[:t_idx]
     times_slice = times_corr[:t_idx]
 
+    # Only compute raw nodes at scales ell-1 and ell-2 for each requested ell
+    needed_raw = set()
+    for ell in ell_specs:
+        s = ell - 1
+        needed_raw.add(s)
+        if s > 0:
+            needed_raw.add(s - 1)
+
     def _currents_all(corr):
-        I_tL, I_tR, _, _ = calc_all_info_currents(corr, L, J, gamma, h)
+        I_tL, I_tR, _, _ = calc_all_info_currents(corr, L, J, gamma, h, scales=needed_raw)
         result = {}
         for ell in ell_specs:
             # Bond between (ell,n) and left child (ell-1,n):  I_tR(ell-1, n)
@@ -528,9 +547,12 @@ def plot_interlevel_current(opdm_t_corr, times_corr, L, J, gamma, h,
     if ax is None:
         _, ax = plt.subplots(figsize=(7, 4))
 
-    prop_cycle = plt.rcParams['axes.prop_cycle'].by_key()['color']
+    # tab10 palette offset so that ell=5 → blue, ell=6 → orange, … (matches image)
+    _TAB10 = ["#1f77b4", "#ff7f0e", "#2ca02c", "#d62728", "#9467bd",
+              "#8c564b", "#e377c2", "#7f7f7f", "#bcbd22", "#17becf"]
+    SCALE_COLORS = {ell: _TAB10[(ell - 5) % 10] for ell in range(20)}
     for i, ell in enumerate(ell_specs):
-        color = prop_cycle[i % len(prop_cycle)]
+        color = SCALE_COLORS.get(ell, _TAB10[i % len(_TAB10)])
         if direction == 'both':
             ax.plot(times_slice, current_dict[ell]['down'], color=color,
                     label=rf'$\ell={ell} \to \ell={ell-1}$')
@@ -552,6 +574,15 @@ def plot_interlevel_current(opdm_t_corr, times_corr, L, J, gamma, h,
     else:
         ax.set_ylabel(r'$\sum_n\,|\tilde{\mathcal{I}}_L(\ell,n) + \tilde{\mathcal{I}}_R(\ell,n)|_\pm$')
     ax.set_title(r'Inter-level currents')
-    ax.legend(title='Current:')
+    ax.legend(title='Current:', loc='upper left')
+
+    lines = [r'Total info moved $\ell\to\ell\!-\!1$:']
+    for ell in ell_specs:
+        down = np.array([r[ell][0] for r in rows])
+        lines.append(rf'$\ell={ell}$: {np.trapz(down, times_slice):.3f}')
+    ax.text(0.98, 0.98, '\n'.join(lines),
+            transform=ax.transAxes, fontsize=8,
+            verticalalignment='top', horizontalalignment='right',
+            bbox=dict(boxstyle='round', facecolor='white', alpha=0.7))
 
     return ax, times_slice, current_dict

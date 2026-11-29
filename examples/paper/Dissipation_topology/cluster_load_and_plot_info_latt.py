@@ -23,7 +23,7 @@ dt = 1e-2
 
 ################### Data paths ##################
 script_dir = os.path.dirname(os.path.abspath(__file__))
-data_filepath = os.path.join(script_dir, "results/cluster_results",)
+data_filepath = os.path.join(script_dir, "results/cluster_results_no_bug_fixes",)
 
 ################### Load data ##################
 
@@ -36,13 +36,6 @@ info_latt, loaded_times = load_info_data(
     times_lite_path=os.path.join(checkpoint_folder, "times.pkl"),
 )
 
-#print(loaded_times[-1])
-
-# ---- TEMP: export LITE times (delete after one run) ----
-#np.save("/Users/yuliyabilinskaya/Library/CloudStorage/OneDrive-KTH/Master_uppsats/code/Yuliya_code_OPEN_Kitaev/loaded_times.npy", np.asarray(loaded_times, dtype=float))
-#print(f"Saved {len(loaded_times)} LITE times")
-# ---- END TEMP ----
-
 info_latt_bits = []
 
 for lattice_at_time in info_latt:
@@ -53,6 +46,26 @@ for lattice_at_time in info_latt:
 
     info_latt_bits.append(converted_lattice)
 
+
+#A second LITE load
+
+dt_no_fix = 1e-2
+data_filepath_no_fix = os.path.join(script_dir, "results/cluster_results_no_bug_fixes")
+checkpoint_folder_no_fix = os.path.join(data_filepath_no_fix, f"xx_diss={diss_strength}_J={J}_h={mu}_L={L}_lmin={min_l}_lmax={max_l}_init={init}_mixed_dt={dt_no_fix}")
+
+info_latt_no_fix, loaded_times_no_fix = load_info_data(
+    info_latt_path=os.path.join(checkpoint_folder_no_fix, "info_lattice.pkl"),
+    times_lite_path=os.path.join(checkpoint_folder_no_fix, "times.pkl"),
+)
+
+info_latt_bits_no_fix = []
+for lattice_at_time in info_latt_no_fix:
+    converted = lattice_at_time.deepcopy()
+    for key, value in lattice_at_time.items():
+        converted[key] = value / np.log(2)
+    info_latt_bits_no_fix.append(converted)
+
+
 #-------------------OPDM------------------------
 
 h5_path = os.path.join(
@@ -61,7 +74,7 @@ h5_path = os.path.join(
 )
 
 with tables.open_file(h5_path, mode="r") as h5:
-    #opdm_t_corr = np.asarray(h5.root.opdm_t_corr.read())
+    opdm_t_corr = np.asarray(h5.root.opdm_t_corr.read())
     info_latt_t = np.asarray(h5.root.info_latt_t.read(), dtype=float)
     times_corr = np.asarray(h5.root.times_corr.read(), dtype=float)
 #print(len(times_corr))
@@ -99,12 +112,23 @@ info_latt_corr = [
 #    azim=-60,
 #)
 
+# LITE VS Corr mat
 #plot_info_per_scale_diff_3d(
 #    info_latt_corr, times_corr,
 #    info_latt_bits, loaded_times,
 #    fix_l_a=5,       # keep all scales available from corr_mat
 #    fix_l_b=5,      # cap at LITE's production max_l
-#    t_min=0, t_max=None,
+#    t_min=0, t_max=20,
+#    elev=40, azim=-60,
+#)
+
+##LITE VS LITE
+#plot_info_per_scale_diff_3d(
+#    info_latt_bits,       loaded_times,
+#    info_latt_bits_no_fix, loaded_times_no_fix,
+#    fix_l_a=5,
+#    fix_l_b=5,
+#    t_min=0, t_max=20,
 #    elev=40, azim=-60,
 #)
 
@@ -120,26 +144,28 @@ info_latt_corr = [
 #
 
 
-plot_info_per_scale_diff_2d_common_time(
-    info_latt_corr, times_corr,
-    info_latt_bits, loaded_times,
-    fix_l_a=5,
-    fix_l_b=5,
-    t_min=2.5, t_max=7,
-    scales=[0,1,2,3,4],  # optional: only some ell values
-    normalize=None, #"tot_info", "scale_info", None
-    total_error=False,
-)
-
-#plot_info_per_scale_diff_lmin_lmax(
+#plot_info_per_scale_diff_2d_common_time(
 #    info_latt_corr, times_corr,
-#    lmin_lmax_pairs=[(4, 5), (5, 6), (6, 7)],
-#    data_filepath=data_filepath,
-#    diss_strength=diss_strength, J=J, mu=mu, L=L, init=init, dt=dt,
-#    scales=[4],
-#    t_min=None, t_max=None,
-#    ylim=None,
+#    info_latt_bits, loaded_times,
+#    fix_l_a=5,
+#    fix_l_b=5,
+#    t_min=None, t_max=30,
+#    scales=[0,1,2,3,4,5],  # optional: only some ell values
+#    normalize=None, #"tot_info", "scale_info", None
+#    total_error=False,
 #)
+
+plot_info_per_scale_diff_lmin_lmax(
+    info_latt_corr, times_corr,
+    lmin_lmax_pairs=[(4, 5), (5, 6), (6, 7)],#[(4, 5), (5, 6), (6, 7)],
+    data_filepath=data_filepath,
+    diss_strength=diss_strength, J=J, mu=mu, L=L, init=init, dt=dt,
+    scales=[3],
+    t_min=None, t_max=50,
+    ylim=None,
+    linewidth=2.0,
+    linestyles=("-.", ":", "--", "-"),
+)
 
 #plot_info_per_scale_diff_min_thresh(
 #    info_latt_corr, times_corr,

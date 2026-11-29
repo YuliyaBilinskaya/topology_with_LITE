@@ -14,8 +14,8 @@ L = 50
 diss_strength = 0.05
 J = -1.0
 mu = -0.3
-min_l = 5
-max_l= 6
+min_l = 4
+max_l= 5
 init = 'triv'
 dt=1e-2
 
@@ -80,11 +80,12 @@ opdm_t_corr, times_corr, ave_marker_per_t_lite, loaded_times = load_all_data(
 #    L=L,
 #    mu=mu,
 #    init=init,
+#    dt=dt,
 #    global_sites=global_sites,
 #    use_lite_subsystems_for_OPDM=True,
 #    use_lite_subsystems_at_level=5,
-#    t_min=30,
-#    t_max=50,
+#    t_min=None,
+#    t_max=None,
 #    t_line=None,
 #)
 
@@ -108,10 +109,10 @@ opdm_t_corr, times_corr, ave_marker_per_t_lite, loaded_times = load_all_data(
 plot_onsite_density_diff_lmin_lmax_family(
     results_dir=data_filepath,
     diss_strength=diss_strength, J=J, L=L, mu=mu, init=init, dt=dt,
-    sites=(0,49),          # None -> every site | 25 -> one site | (20, 30) -> inclusive range
+    sites=(20,30),          # None -> every site | 25 -> one site | (20, 30) -> inclusive range
     average_sites=True,
     t_min=None, t_max=None,
-    quantity='lite_corr', #'diff' plots the difference between corr and lite, 'lite' plots only lite, 'lite_corr' plots both
+    quantity='diff', #'diff' plots the difference between corr and lite, 'lite' plots only lite, 'lite_corr' plots both
 )
 
 #plot_onsite_density_3D_diff_lmin_lmax_family(
@@ -119,7 +120,7 @@ plot_onsite_density_diff_lmin_lmax_family(
 #    diss_strength=diss_strength, J=J, L=L, mu=mu, init=init, dt=dt,
 #    sites=None,            # all sites, or e.g. (10, 40)
 #    t_max=None,              # optional
-#    quantity="corr",    #"diff", "corr", #lite"
+#    quantity="diff",    #"diff", "corr", #lite"
 #)
 
 #plot_onsite_density_2D_diff_lmin_lmax_family(

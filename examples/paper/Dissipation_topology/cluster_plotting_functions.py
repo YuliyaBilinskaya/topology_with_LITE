@@ -648,7 +648,8 @@ def plot_local_marker_lmin_lmax_family(
     L,
     mu,
     init,
-    global_sites,
+    dt=None,
+    global_sites=None,
     use_lite_subsystems_for_OPDM=False,
     use_lite_subsystems_at_level=None,
     save_path="/Users/yuliyabilinskaya/Desktop/topo_marker_comparison_lmin_lmax.pdf",
@@ -663,13 +664,14 @@ def plot_local_marker_lmin_lmax_family(
 
     corr_label = rf'Correlation matrix evolution ($\ell_{{\min}}-1={use_lite_subsystems_at_level}$)'
 
+    dt_suffix = f"_dt={dt}" if dt is not None else ""
     corr_path = os.path.join(
         results_dir,
-        f"opdm_t_corr_diss={diss_strength}_J={J:g}_mu={mu}_L={L}_init=mixed_{init}.h5",
+        f"opdm_t_corr_diss={diss_strength}_J={J:g}_mu={mu}_L={L}_init=mixed_{init}{dt_suffix}.h5",
     )
 
     pattern = re.compile(
-        rf"^xx_diss={diss_strength}_J={J}_h={mu}_L={L}_lmin=(\d+)_lmax=(\d+)_init={init}_mixed$"
+        rf"^xx_diss={diss_strength}_J={J}_h={mu}_L={L}_lmin=(\d+)_lmax=(\d+)_init={init}_mixed{re.escape(dt_suffix)}$"
     )
 
     local_marker_data_all = {}
@@ -775,15 +777,16 @@ def plot_local_marker_diff_lmin_lmax(
     corr_times = np.array(times_corr, dtype=float)
 
     fig, ax1 = plt.subplots(figsize=(15, 5))
-    colors = [
-        "#1b5e20",  # green
-        "#1565c0",  # blue
-        "#ef6c00",  # orange
-        "#6a1b9a",  # purple
-        "#c62828",
-        "#00897b",
-        "#8d6e63",
-    ]
+    LMIN_COLORS = {
+        3: "#1b5e20",  # green
+        4: "#1565c0",  # blue
+        5: "#ef6c00",  # orange
+        6: "#6a1b9a",  # purple
+        7: "#c62828",
+        8: "#00897b",
+        9: "#8d6e63",
+    }
+    _fallback_colors = list(LMIN_COLORS.values())
 
     for i, key in enumerate(local_marker_data.keys()):
         corr_i = ave_marker_per_t_corr[key] if key in ave_marker_per_t_corr else ave_marker_per_t_corr  # ADD
@@ -825,7 +828,7 @@ def plot_local_marker_diff_lmin_lmax(
             mask &= t_common <= t_max
         t_common, diff = t_common[mask], diff[mask]
 
-        color = colors[i % len(colors)]
+        color = LMIN_COLORS.get(key[0], _fallback_colors[i % len(_fallback_colors)])
 
         if lite_labels is None:
             label = rf'$\ell_{{\min}}={key[0]}, \ell_{{\max}}={key[1]}$'
@@ -1118,12 +1121,12 @@ def plot_onsite_density_diff_lmin_lmax(
     _ylabel = {'diff': 'On-site density: correlation matrix − LITE',
                'lite': 'On-site density: LITE',
                'lite_corr': 'On-site density'}
-    _title  = {'diff': 'Difference in on-site density',
-               'lite': 'On-site density (LITE)',
-               'lite_corr': 'On-site density (LITE + corr)'}
     ax1.set_ylabel(_ylabel[quantity])
     ax1.legend()
-    plt.title(f"{_title[quantity]} ({site_txt})")
+    if quantity == 'diff':
+        plt.title(f"Difference of on-site density ({site_txt})")
+    else:
+        plt.title(f"On-site density ({site_txt})")
     fig.tight_layout()
 
     if save_path is not None:
@@ -1268,7 +1271,13 @@ def plot_onsite_density_3D_diff_lmin_lmax_family(
         ax.set_ylim(t_plot.min(), t_plot.max())
         if shared_zlim:
             ax.set_zlim(*zlim)
-        ax.set_title(rf"$\ell_{{\min}}={key[0]},\ \ell_{{\max}}={key[1]}$", fontsize=12)
+        if quantity == "corr":
+            _ax_title = "Correlation matrix"
+        elif quantity == "lite":
+            _ax_title = rf"LITE ($\ell_{{\min}}={key[0]},\ \ell_{{\max}}={key[1]}$)"
+        else:
+            _ax_title = "Difference"
+        ax.set_title(_ax_title, fontsize=12)
         ax.view_init(elev=elev, azim=azim)
 
         # ---- GIF with one frame per (lmin, lmax) run ----
